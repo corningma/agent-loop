@@ -1,7 +1,7 @@
 package builtin
 
 import (
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/tool"
 )
 
 // Options selects which built-in bundles to register. Everything is opt-in so a

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/tool"
 )
 
 // ToolPrefixSeparator joins a server name and a tool name.

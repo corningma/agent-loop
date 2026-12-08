@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // handleAnswer delivers a choose-node answer to a blocked run.

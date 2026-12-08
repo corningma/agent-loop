@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // Skill is one loaded SKILL.md.

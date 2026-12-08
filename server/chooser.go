@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
 )
 
 // pendingChoices lets an HTTP caller answer a choose node while the flow is

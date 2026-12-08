@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
 )
 
 // ---------------------------------------------------------------------------

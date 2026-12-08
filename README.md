@@ -15,6 +15,19 @@ go test -race ./...      # no data races
 cd examples/trip-flow && go run . -mock -dry-run -choices "train,confirm,hotel-a"
 ```
 
+## 安装
+
+```bash
+# 作为库引入
+go get github.com/corningma/agent-loop@latest
+
+# 或只装 CLI
+go install github.com/corningma/agent-loop/cmd/agent-loop@latest
+```
+
+module path 是 `github.com/corningma/agent-loop`。`temporal/` 和
+`examples/trip-flow/` 是**独立 module**（各自有 `go.mod`），不被主 module 拖进来。
+
 ---
 
 ## 为什么有 Go 版

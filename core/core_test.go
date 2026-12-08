@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 func TestErrorCarriesCodeAndUnwraps(t *testing.T) {

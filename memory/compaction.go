@@ -3,8 +3,8 @@
 package memory
 
 import (
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/model"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/model"
 )
 
 // Segment is the atomic unit of history: it starts at a user message and

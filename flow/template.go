@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 var templatePattern = regexp.MustCompile(`\$\{([a-zA-Z0-9_.]+)\}`)

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/tool"
-	"github.com/enterprise/agentloop/tool/builtin"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/tool"
+	"github.com/corningma/agent-loop/tool/builtin"
 )
 
 type echoArgs struct {

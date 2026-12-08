@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // Executor runs flows.

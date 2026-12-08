@@ -45,9 +45,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
-	"github.com/enterprise/agentloop/runtime"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
+	"github.com/corningma/agent-loop/runtime"
 	"go.temporal.io/sdk/activity"
 	temporalsdk "go.temporal.io/sdk/temporal"
 	temporalworker "go.temporal.io/sdk/worker"

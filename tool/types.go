@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // SideEffect classifies what a tool does to the outside world.

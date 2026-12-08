@@ -3,9 +3,9 @@ package builtin
 import (
 	"context"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/guardrail"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/guardrail"
 )
 
 // Factory builds a guardrail from its config block.

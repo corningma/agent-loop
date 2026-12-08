@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/enterprise/agentloop/runtime"
-	"github.com/enterprise/agentloop/server"
+	"github.com/corningma/agent-loop/runtime"
+	"github.com/corningma/agent-loop/server"
 )
 
 type serverRunner struct {

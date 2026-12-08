@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/enterprise/agentloop/runner"
-	"github.com/enterprise/agentloop/runtime"
+	"github.com/corningma/agent-loop/runner"
+	"github.com/corningma/agent-loop/runtime"
 )
 
 // Assertion is one graded check over a run result.

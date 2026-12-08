@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/memory"
-	"github.com/enterprise/agentloop/model"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/memory"
+	"github.com/corningma/agent-loop/model"
 )
 
 func history(turns int) []model.Message {

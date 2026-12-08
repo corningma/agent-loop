@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/internaltest"
-	"github.com/enterprise/agentloop/model/providers"
-	"github.com/enterprise/agentloop/runner"
-	"github.com/enterprise/agentloop/runtime"
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/internaltest"
+	"github.com/corningma/agent-loop/model/providers"
+	"github.com/corningma/agent-loop/runner"
+	"github.com/corningma/agent-loop/runtime"
+	"github.com/corningma/agent-loop/tool"
 )
 
 func TestReturnsFinalAnswerWithoutTools(t *testing.T) {

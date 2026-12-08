@@ -171,18 +171,18 @@ agents:
 本目录的 `go.mod` 用 `replace` 指向本地引擎：
 
 ```go
-replace github.com/enterprise/agentloop => ../..
+replace github.com/corningma/agent-loop => ../..
 ```
 
-拆到真实仓库时删掉这行，改成版本号（宿主换成你自己的 module path）：
+拆到真实仓库时删掉这行，直接按 tag 引用：
 
 ```go
-require github.com/your-org/agent-loop v0.1.0
+require github.com/corningma/agent-loop v0.1.0
 ```
 
-**注意**：本仓库的 module path 是 `github.com/enterprise/agentloop`，
-每次发版需要给 tag。在它正式发布前，外部仓库只能靠 `replace` 引用：
+引用的前提是引擎仓库打过 tag。未发版的业务仓库只能靠 `replace`
+指向本地 checkout（或某个 commit）：
 
 ```go
-replace github.com/enterprise/agentloop => ../..   // 指向本地 checkout
+replace github.com/corningma/agent-loop => ../..
 ```

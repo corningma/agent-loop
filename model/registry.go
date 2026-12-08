@@ -5,8 +5,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
 )
 
 // ProviderFactory builds a provider from its config.

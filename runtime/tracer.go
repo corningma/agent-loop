@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // Tracer writes one JSONL file per run: <dir>/<runId>.jsonl.

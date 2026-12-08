@@ -3,7 +3,7 @@ package tool_test
 import (
 	"reflect"
 
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/tool"
 )
 
 func mustType(v any) reflect.Type { return reflect.TypeOf(v) }

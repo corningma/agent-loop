@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/tool"
 )
 
 // contextWithTimeout derives a deadline from the tool context.

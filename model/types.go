@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
+	"github.com/corningma/agent-loop/config"
 )
 
 // Role is a message author.

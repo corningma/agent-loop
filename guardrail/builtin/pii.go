@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/guardrail"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/guardrail"
 )
 
 type piiDetector struct {

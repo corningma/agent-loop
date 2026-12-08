@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
-	"github.com/enterprise/agentloop/internaltest"
-	"github.com/enterprise/agentloop/model/providers"
-	"github.com/enterprise/agentloop/runtime"
-	"github.com/enterprise/agentloop/server"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
+	"github.com/corningma/agent-loop/internaltest"
+	"github.com/corningma/agent-loop/model/providers"
+	"github.com/corningma/agent-loop/runtime"
+	"github.com/corningma/agent-loop/server"
 )
 
 func newTestServer(t *testing.T, cfg config.Server, script []providers.MockScript) (*httptest.Server, *internaltest.Harness) {

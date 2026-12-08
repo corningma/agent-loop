@@ -9,8 +9,8 @@ module trip-flow
 
 go 1.21
 
-require github.com/enterprise/agentloop v0.0.0
+require github.com/corningma/agent-loop v0.0.0
 
 require gopkg.in/yaml.v3 v3.0.1 // indirect
 
-replace github.com/enterprise/agentloop => ../..
+replace github.com/corningma/agent-loop => ../..

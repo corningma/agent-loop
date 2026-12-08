@@ -6,9 +6,9 @@ package flow
 import (
 	"context"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/model"
-	"github.com/enterprise/agentloop/runner"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/model"
+	"github.com/corningma/agent-loop/runner"
 )
 
 // Kind identifies a node type.

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/model"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/model"
 )
 
 // Snapshot is the restorable state of one run.

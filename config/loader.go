@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 	"gopkg.in/yaml.v3"
 )
 

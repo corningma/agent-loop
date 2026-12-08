@@ -22,9 +22,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/model"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/model"
 )
 
 // Turn is what a driver returns for one CLI invocation.

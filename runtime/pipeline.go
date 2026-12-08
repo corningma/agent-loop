@@ -3,10 +3,10 @@ package runtime
 import (
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/expr"
-	"github.com/enterprise/agentloop/flow"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/expr"
+	"github.com/corningma/agent-loop/flow"
 )
 
 // ---------------------------------------------------------------------------

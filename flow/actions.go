@@ -4,7 +4,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@ package memory
 import (
 	"sync"
 
-	"github.com/enterprise/agentloop/model"
+	"github.com/corningma/agent-loop/model"
 )
 
 // Conversation owns the message history for one run.

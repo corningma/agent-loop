@@ -4,7 +4,7 @@ package guardrail
 import (
 	"context"
 
-	"github.com/enterprise/agentloop/config"
+	"github.com/corningma/agent-loop/config"
 )
 
 // Decision is the verdict a guardrail returns.

@@ -1,4 +1,4 @@
-module github.com/enterprise/agentloop
+module github.com/corningma/agent-loop
 
 go 1.21
 

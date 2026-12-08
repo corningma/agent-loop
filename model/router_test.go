@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/model"
-	"github.com/enterprise/agentloop/model/providers"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/model"
+	"github.com/corningma/agent-loop/model/providers"
 )
 
 func testModel(over map[string]any) config.Model {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
 )
 
 // RouteHooks observes router decisions.

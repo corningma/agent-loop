@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/expr"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/expr"
 )
 
 // ---------------------------------------------------------------------------

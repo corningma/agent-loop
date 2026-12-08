@@ -5,9 +5,9 @@ package runner
 import (
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/model"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/model"
 )
 
 // BudgetState is the live consumption of one run.

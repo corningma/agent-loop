@@ -15,12 +15,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/runtime"
-	agentlooptemporal "github.com/enterprise/agentloop/temporal"
-	"github.com/enterprise/agentloop/tool"
-	toolbuiltin "github.com/enterprise/agentloop/tool/builtin"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/runtime"
+	agentlooptemporal "github.com/corningma/agent-loop/temporal"
+	"github.com/corningma/agent-loop/tool"
+	toolbuiltin "github.com/corningma/agent-loop/tool/builtin"
 	"go.temporal.io/sdk/client"
 	temporalworker "go.temporal.io/sdk/worker"
 )

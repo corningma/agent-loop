@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/enterprise/agentloop/eval"
-	"github.com/enterprise/agentloop/internaltest"
-	"github.com/enterprise/agentloop/model/providers"
+	"github.com/corningma/agent-loop/eval"
+	"github.com/corningma/agent-loop/internaltest"
+	"github.com/corningma/agent-loop/model/providers"
 )
 
 func TestReportGradesPassingAndFailingCases(t *testing.T) {

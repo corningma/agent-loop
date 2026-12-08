@@ -10,8 +10,8 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
 )
 
 // bookTicketSeq makes the fake booking ids distinguishable in tests.

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
-	"github.com/enterprise/agentloop/runner"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
+	"github.com/corningma/agent-loop/runner"
 )
 
 func newCtx(t *testing.T) *flow.Context {

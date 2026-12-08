@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/tool"
 )
 
 // fakeServer writes an executable that speaks just enough MCP over stdio.

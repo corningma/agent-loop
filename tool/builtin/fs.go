@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/tool"
 )
 
 // FSOptions configures the filesystem tools.

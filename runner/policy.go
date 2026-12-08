@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/enterprise/agentloop/config"
+	"github.com/corningma/agent-loop/config"
 )
 
 // PolicyDecision is the outcome of evaluating policy for one tool.

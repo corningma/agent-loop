@@ -33,12 +33,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
-	"github.com/enterprise/agentloop/runtime"
-	"github.com/enterprise/agentloop/server"
-	toolbuiltin "github.com/enterprise/agentloop/tool/builtin"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
+	"github.com/corningma/agent-loop/runtime"
+	"github.com/corningma/agent-loop/server"
+	toolbuiltin "github.com/corningma/agent-loop/tool/builtin"
 
 	"trip-flow/actions"
 )

@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/model"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/model"
 )
 
 // MockScript is one rule for the deterministic test provider.

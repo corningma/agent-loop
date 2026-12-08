@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // Registry holds flow definitions.

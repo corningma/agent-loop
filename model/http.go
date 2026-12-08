@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/enterprise/agentloop/core"
+	"github.com/corningma/agent-loop/core"
 )
 
 // HTTPClient is the transport used by providers. It is an interface so tests

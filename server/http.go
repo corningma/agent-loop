@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/enterprise/agentloop/config"
-	"github.com/enterprise/agentloop/core"
-	"github.com/enterprise/agentloop/flow"
-	"github.com/enterprise/agentloop/runner"
-	"github.com/enterprise/agentloop/runtime"
+	"github.com/corningma/agent-loop/config"
+	"github.com/corningma/agent-loop/core"
+	"github.com/corningma/agent-loop/flow"
+	"github.com/corningma/agent-loop/runner"
+	"github.com/corningma/agent-loop/runtime"
 )
 
 // Server is the HTTP front end.

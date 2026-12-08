@@ -3,7 +3,7 @@ package builtin
 import (
 	"fmt"
 
-	"github.com/enterprise/agentloop/tool"
+	"github.com/corningma/agent-loop/tool"
 )
 
 // FinishArgs is the argument struct for finish.

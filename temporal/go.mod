@@ -3,12 +3,12 @@
 //
 //	go test ./...                        # core, no Temporal needed
 //	cd temporal && go test ./...         # this integration
-module github.com/enterprise/agentloop/temporal
+module github.com/corningma/agent-loop/temporal
 
 go 1.21
 
 require (
-	github.com/enterprise/agentloop v0.0.0
+	github.com/corningma/agent-loop v0.0.0
 	go.temporal.io/sdk v1.29.1
 )
 
@@ -42,5 +42,5 @@ require (
 
 // The parent module is consumed from the same checkout during development.
 // A consumer importing this module should drop the replace and pin a released
-// version of github.com/enterprise/agentloop instead.
-replace github.com/enterprise/agentloop => ../
+// version of github.com/corningma/agent-loop instead.
+replace github.com/corningma/agent-loop => ../
