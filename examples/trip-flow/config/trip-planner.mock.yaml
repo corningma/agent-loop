@@ -1,0 +1,215 @@
+version: 1
+
+# ============================================================================
+# trip-flow 的离线运行配置
+#
+#   cd examples/trip-flow && go run . -mock
+#
+# 与 trip-planner.yaml 的差异只有三处，其余（skill、流程、choose、回边）
+# 完全一致，所以这条路径验证的是真实图结构：
+#
+#   1. provider 换成 mock（不需要 OPENAI_API_KEY）
+#   2. 不声明 mcp.servers（不 spawn 真实 MCP，也不需要 AMAP/MEITUAN key）
+#   3. agent 的工具收窄到 finish（mock 没有真实 MCP 工具可用）
+#
+# 真实运行时用 trip-planner.yaml。
+# ============================================================================
+
+defaults:
+  model: mock
+  budget:
+    maxTurns: 8
+    maxCostUsd: 0.10
+
+providers:
+  mock:
+    kind: mock
+
+models:
+  - id: mock
+    model: mock-1
+    provider: mock
+    contextWindow: 32000
+    maxOutputTokens: 1024
+
+# skill 仍然挂载：这条路径要证明 skill 注入在 mock 下同样生效
+skills:
+  - name: requirement-analysis
+    path: ../skills/requirement-analysis/SKILL.md
+
+agents:
+  - id: assessor
+    model: mock
+    description: 拆解出行需求
+    skills: [requirement-analysis]
+    tools: [finish]
+    policy:
+      allow: [finish]
+
+  - id: router
+    model: mock
+    description: 查询交通方案
+    tools: [finish]
+    policy:
+      allow: [finish]
+
+  - id: hotel
+    model: mock
+    description: 查询酒店
+    tools: [finish]
+    policy:
+      allow: [finish]
+
+pipelines:
+  - name: trip-planner
+    description: 分析需求 → 查路线 → 选交通 → 订票 → 查酒店 → 选酒店
+    entry: seed_state
+    # 人工选择不限次数；maxSteps 是防“程序自己转圈”的兼底，
+    # 不影响用户主动重选（每轮都需人工点一下）。
+    maxSteps: 2000
+
+    nodes:
+      - id: analyze
+        kind: agent
+        agent: assessor
+        prompt: |
+          用户想去 ${input.destination}，从 ${default(input.origin, "深圳")} 出发。
+          按你的方法论拆解需求。
+        next: route
+
+      # 计数器类状态必须在流程早期初始化：回边判断用
+      # state.transportCount < 3，未初始化时是 null，null < 3 为 false，
+      # 会直接走 escalate。这个坑在真实配置里也踩过一次。
+      - id: seed_state
+        kind: compute
+        set:
+          transportCount: '0'
+          rebookNote: '""'
+        next: analyze
+
+      - id: route
+        kind: agent
+        agent: router
+        prompt: |
+          查交通方案。finish 时给出 options 列表：
+          result = {"options":[{"value":"train","label":"高铁"},{"value":"plane","label":"飞机"}]}
+        next: pick_transport
+
+      - id: pick_transport
+        kind: choose
+        question: "去 ${input.destination}，选哪种交通？"
+        # 提示走独立字段，不拼进 question：拼接后第二轮的问题会和第一轮
+        # 长得几乎一样，用户以为流程卡住了。
+        notice: '${state.rebookNote}'
+        options: 'default(outputs.route.options, [{"value":"train","label":"高铁"},{"value":"plane","label":"飞机"}])'
+        save: transport
+        next: book
+
+      - id: book
+        kind: go
+        action: trip_book_ticket
+        next: book_delay
+
+      # 模拟购票接口的耗时（随机 1-5 秒）。
+      - id: book_delay
+        kind: go
+        action: trip_random_delay
+        next: confirm_ticket
+
+      # 订票后的人工确认点。
+      #
+      # 订完票才反悔是真实场景，应该看得见、点得到。
+      # 它必须存在：prepare_rebook 回边只能从这里触发，否则用户在页面上
+      # 永远到不了那个节点。
+      - id: confirm_ticket
+        kind: choose
+        question: |
+          已订到 ${state.transport}（票号 ${outputs.book.ticketId}）。
+          确认这个车次吗？
+        options: 'default(outputs.book.options, [{"value":"confirm","label":"✓ 就这个车次"},{"value":"change","label":"← 换一个车次"}])'
+        save: ticketChoice
+        next: check_rebook
+
+      # 选了“换一个”才回头，否则直接去查酒店。
+      - id: check_rebook
+        kind: branch
+        routes:
+          - when: 'state.ticketChoice == "change"'
+            to: prepare_rebook
+        else: hotel_search
+
+      # 换车次的过渡节点：写状态，让用户下次看到面板时知道为什么又回来了。
+      # 不限次数；防死循环靠 maxSteps 兼底。
+      - id: prepare_rebook
+        kind: compute
+        set:
+          transportCount: 'default(state.transportCount, 0) + 1'
+          rebookNote: '"（已退票，请重新选择）"'
+        next: pick_transport
+
+      - id: hotel_search
+        # 用 go action 而不是 agent：mock 模式下 agent 返回固定字符串，
+        # 拿不到 hotels 列表，第二次进入时选项就空了。真实部署里换成
+        # 调美团 MCP 的 agent 即可，配置结构不变。
+        kind: go
+        action: trip_query_hotels
+        next: hotel_delay
+
+      # 模拟查酒店接口的耗时（随机 1-10 秒），让“运行中”状态可见。
+      - id: hotel_delay
+        kind: go
+        action: trip_random_delay
+        next: pick_hotel
+
+      - id: pick_hotel
+        kind: choose
+        question: "在 ${input.destination} 选哪家酒店？"
+        # 在 agent 返回的酒店列表后面追加一项"回头"选。
+        # 用列表拼接而不是写死整个列表，否则 agent 查到什么酒店就看不见了。
+        options: 'default(outputs.hotel_search.hotels, []) + [{"value":"__rechoose_transport__","label":"← 不满意，重新选交通工具"}]'
+        save: hotel
+        next: hotel_gate
+
+      # 酒店选择的结果决定去哪：选了"重新选交通"就回头，否则收尾。
+      - id: hotel_gate
+        kind: branch
+        routes:
+          - when: 'state.hotel == "__rechoose_transport__"'
+            to: back_to_transport
+        else: finalize
+
+      # 回边：从酒店页反悔，退回交通选择。
+      # 唯一的回边节点——之前有 prepare_rebook / back_to_transport 两个
+      # 职责相同的节点，配置和维护都容易漂移。
+      - id: back_to_transport
+        kind: compute
+        set:
+          transportCount: 'default(state.transportCount, 0) + 1'
+          rebookNote: '"（已退票，请重新选择）"'
+          lastTransport: 'state.transport'
+          hotel: '""'
+        # 不限次数，直接回到选择点。
+        next: pick_transport
+
+      - id: finalize
+        kind: compute
+        set:
+          status: '"booked"'
+          summary: 'state.transport + " → " + state.hotel'
+        next: done
+
+      - id: done
+        kind: compute
+        set:
+          finished: '"true"'
+
+observability:
+  logLevel: info
+  jsonLogs: false
+  trace: false
+
+memory:
+  strategy: token-budget
+  keepLastTurns: 2
+  compactAfterTokens: 32000
+  persist: false

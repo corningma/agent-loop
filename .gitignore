@@ -1,0 +1,12 @@
+/agent-loop
+/.agent-loop/
+dist/
+*.log
+*.out
+coverage.*
+/tfcodegen
+temporal/worker
+.demo-modules/
+.demo-tfcodegen
+.agent-loop/
+.pi

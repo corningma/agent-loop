@@ -1,0 +1,12 @@
+{
+  "name": "agent-loop-viewer-sim",
+  "private": true,
+  "type": "module",
+  "description": "Headless checks for examples/viewer/index.html. The page is driven with linkedom instead of a real browser, so these run on hosts where Chromium cannot start.",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "linkedom": "^0.18.5"
+  }
+}

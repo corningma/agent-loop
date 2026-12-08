@@ -1,0 +1,250 @@
+version: 1
+
+# ============================================================================
+# 行程规划流程：按节点挂载不同能力
+#
+#   analyze(skill) → route(高德 MCP) → 选交通 → book → 查酒店(美团 MCP) → 选酒店
+#
+# 三种能力的定位不同，配置里也分开写：
+#   skills      → 拼进 systemPrompt，改变模型「怎么想」
+#   mcp.servers → 变成 tools，模型「能调用」
+#   kind: go    → 本地逻辑，MCP 覆盖不了的部分
+# ============================================================================
+
+defaults:
+  model: planner
+  budget:
+    maxTurns: 12
+    maxCostUsd: 0.80
+
+providers:
+  openai:
+    kind: openai
+    apiKeyEnv: OPENAI_API_KEY
+    timeout: 120s
+
+models:
+  - id: planner
+    model: gpt-5
+    provider: openai
+    contextWindow: 128000
+    maxOutputTokens: 4096
+    temperature: 0.2
+
+  # 便宜模型：只做需求拆解，不需要强推理
+  - id: cheap
+    model: gpt-5-mini
+    provider: openai
+    contextWindow: 128000
+    maxOutputTokens: 2048
+    temperature: 0.2
+
+# ── MCP 服务器：工具自动注册，名字加 <server>_ 前缀 ──────────────
+mcp:
+  servers:
+    - name: amap
+      command: npx
+      args: ["-y", "@amap/mcp-server"]
+      env:
+        - AMAP_API_KEY=${AMAP_API_KEY}
+      # 白名单：route agent 只需要这三个，不要看见高德的全部 20 个接口
+      tools: [geo, direction_transit, direction_driving]
+      timeout: 30s
+
+    - name: meituan
+      command: npx
+      args: ["-y", "@meituan/mcp-hotel"]
+      env:
+        - MEITUAN_TOKEN=${MEITUAN_TOKEN}
+      tools: [search_hotels, hotel_detail]
+      timeout: 30s
+
+# ── Skill：提示词文档，按 agent 挂载 ──────────────────────────────
+skills:
+  - name: requirement-analysis
+    path: ../skills/requirement-analysis/SKILL.md
+
+# ── Agent：每个只看见自己需要的东西 ──────────────────────────────
+agents:
+  # 分析需求：挂 skill，不需要任何 MCP 工具
+  - id: assessor
+    model: cheap
+    description: 拆解出行需求
+    skills: [requirement-analysis]
+    tools: [finish]
+    policy:
+      allow: [finish]
+
+  # 查路线：只看得见高德的三个工具
+  - id: router
+    model: planner
+    description: 查询交通方案
+    tools: [amap_geo, amap_direction_transit, amap_direction_driving, finish]
+    policy:
+      allow: [amap_geo, amap_direction_transit, amap_direction_driving, finish]
+
+  # 查酒店：只看得见美团的工具
+  - id: hotel
+    model: planner
+    description: 查询酒店
+    tools: [meituan_search_hotels, meituan_hotel_detail, finish]
+    policy:
+      allow: [meituan_search_hotels, meituan_hotel_detail, finish]
+
+# ── 流程 ────────────────────────────────────────────────────────
+pipelines:
+  - name: trip-planner
+    description: 分析需求 → 查路线 → 选交通 → 订票 → 查酒店 → 选酒店
+    entry: seed_state
+    maxSteps: 120
+
+    nodes:
+      # 1. 分析需求（skill + 便宜模型）
+      # 0. 初始化计数器
+      # 必须显式初始化：回边跟重选都用 state.transportCount 做上限判断，
+      # 未初始化时它是 null，`null >= 3` 永远为 false，用户就能无限重选。
+      #（mock 配置里也有这一步，两份不要漏掉。）
+      - id: seed_state
+        kind: compute
+        set:
+          transportCount: '0'
+          rebookNote: '""'
+        next: analyze
+
+      - id: analyze
+        kind: agent
+        agent: assessor
+        prompt: |
+          用户想去 ${input.destination}，从 ${default(input.origin, "深圳")} 出发。
+
+          按你的方法论拆解：
+          - 出行日期/时间偏好
+          - 预算范围
+          - 交通方式偏好（如有）
+          输出到 finish.result 的 requirements 字段。
+        next: route
+
+      # 2. 查路线（高德 MCP）
+      # 节点级 model 覆盖：路线规划要强一点的模型
+      - id: route
+        kind: agent
+        agent: router
+        model: planner
+        prompt: |
+          查 ${default(input.origin, "深圳")} 到 ${input.destination} 的交通方案。
+
+          需求：${outputs.analyze.requirements}
+
+          用高德工具查询，然后 finish：
+          result = {
+            "options": [{"value":"train","label":"高铁 G1234 08:00 ¥553"}, ...]
+          }
+          options 至少包含火车/飞机两种。
+        next: pick_transport
+
+      # 3. 人工选交通（多选一）
+      - id: pick_transport
+        kind: choose
+        question: "去 ${input.destination}，选哪种交通？"
+        options: 'outputs.route.options'
+        save: transport
+        next: book
+
+      # 4. 订票（本地 Go action：MCP 没有订票能力）
+      - id: book
+        kind: go
+        action: trip_book_ticket
+        next: confirm_ticket
+
+      # 4a. 订票后的可见确认点。
+      #
+      # 订完票才反悔是常见场景，应该看得见、点得到。之前只能靠
+      # input.wantRebook 一个隐藏开关触发，页面上完全到不了 prepare_rebook。
+      - id: confirm_ticket
+        kind: choose
+        question: |
+          已订到 ${state.transport}（票号 ${outputs.book.ticketId}）。
+          确认这个车次吗？
+        options: 'default(outputs.book.options, [{"value":"confirm","label":"✓ 就这个车次"},{"value":"change","label":"← 换一个车次"}])'
+        save: ticketChoice
+        next: check_rebook
+
+      # 4b. 选了“换一个”才回头，否则去查酒店。
+      # 人工选择不限次数；防死循环靠 maxSteps 兼底。
+      - id: check_rebook
+        kind: branch
+        routes:
+          - when: 'state.ticketChoice == "change"'
+            to: prepare_rebook
+        else: hotel_search
+
+      - id: prepare_rebook
+        kind: compute
+        set:
+          transportCount: 'default(state.transportCount, 0) + 1'
+          rebookNote: '"（已退票，请重新选择）"'
+        next: pick_transport
+      # 6. 查酒店（美团 MCP）
+      - id: hotel_search
+        kind: agent
+        agent: hotel
+        prompt: |
+          在 ${input.destination} 找酒店。
+
+          用美团工具查询，然后 finish：
+          result = {"hotels": [{"value":"hotel-a","label":"A酒店 ¥420/晚"}, ...]}
+        next: pick_hotel
+
+      # 7. 人工选酒店
+      - id: pick_hotel
+        kind: choose
+        question: "在 ${input.destination} 选哪家酒店？"
+        # 在 agent 返回的酒店列表后追加一项"回头"选。
+        # 用列表拼接而不是写死整个列表，否则 MCP 查到的酒店就看不见了。
+        options: 'default(outputs.hotel_search.hotels, []) + [{"value":"__rechoose_transport__","label":"← 不满意，重新选交通工具"}]'
+        save: hotel
+        next: hotel_gate
+
+      # 7a. 选了"重新选交通"就回头，否则收尾
+      - id: hotel_gate
+        kind: branch
+        routes:
+          - when: 'state.hotel == "__rechoose_transport__"'
+            to: back_to_transport
+        else: finalize
+
+      # 7b. 回头：清掉酒店选择，回到交通选择
+      - id: back_to_transport
+        kind: compute
+        set:
+          transportCount: 'default(state.transportCount, 0) + 1'
+          rebookNote: '"（已退票，请重新选择）"'
+          lastTransport: 'state.transport'
+          hotel: '""'
+        # 不限次数，直接回到选择点。
+        next: pick_transport
+
+      # 8. 收尾
+      - id: finalize
+        kind: compute
+        set:
+          status: '"booked"'
+          summary: 'state.transport + " → " + state.hotel'
+        next: done
+
+      - id: done
+        kind: compute
+        set:
+          finished: '"true"'
+
+observability:
+  logLevel: info
+  jsonLogs: false
+  trace: true
+  traceDir: .agent-loop/traces
+
+memory:
+  strategy: token-budget
+  keepLastTurns: 4
+  compactAfterTokens: 32000
+  persist: false

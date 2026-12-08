@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-loop · 流程运行台</title>
+<style>
+  :root{
+    --ink:#0e1116; --ink2:#39404d; --ink3:#5b6675; --muted:#8994a6;
+    --line:#e3e8ef; --line2:#eef1f6; --bg:#f6f7f9; --card:#fff;
+    --accent:#1b5cff; --accent-2:#4b83ff; --accent-soft:#eaf0ff;
+    --ok:#0f7b53; --ok-soft:#e6f5ef; --warn:#b25a13; --warn-soft:#fdf2e6;
+    --err:#c02b1d; --err-soft:#fdecea; --code:#f1f4f8;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 4px 12px rgba(16,24,40,.05);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--ink); font-size:14px; line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:var(--mono)}
+  code{font-family:var(--mono);background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+
+  /* ── header ─────────────────────────────────────────── */
+  header{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:12px 22px;background:var(--card);border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:20;box-shadow:0 1px 0 rgba(16,24,40,.02);
+  }
+  .brand{display:flex;align-items:baseline;gap:9px}
+  .brand b{font-size:16px;font-weight:680;letter-spacing:-.015em}
+  .brand span{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+  .live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3)}
+  .dot{width:7px;height:7px;border-radius:50%;background:#c9d1dd;transition:.2s}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(15,123,83,.14)}
+  .dot.off{background:var(--err)}
+  .spacer{flex:1}
+
+  /* ── 3-column shell ─────────────────────────────────── */
+  .shell{display:grid;grid-template-columns:246px minmax(0,1fr) 400px;height:calc(100vh - 57px)}
+  @media(max-width:1180px){.shell{grid-template-columns:1fr;height:auto}}
+  .col{overflow-y:auto;border-right:1px solid var(--line)}
+  .col:last-child{border-right:none}
+  .col-pad{padding:16px}
+  .h{
+    font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--muted);font-weight:680;margin-bottom:12px;
+  }
+  .h em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink2);font-weight:650;font-size:12px}
+
+  /* ── flow list ──────────────────────────────────────── */
+  .flow{
+    padding:10px 12px;border:1px solid var(--line);border-radius:9px;
+    margin-bottom:8px;cursor:pointer;background:var(--card);transition:.14s;
+  }
+  .flow:hover{border-color:var(--accent-2);box-shadow:var(--shadow)}
+  .flow.on{border-color:var(--accent);background:var(--accent-soft);box-shadow:none}
+  .flow .nm{font-weight:650;font-size:13px}
+  .flow .ds{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.45}
+
+  /* ── graph（SVG 泳道图）─────────────────────────────── */
+  .diagram-wrap{
+    background:var(--card);border:1px solid var(--line);border-radius:11px;
+    padding:6px;overflow:auto;
+  }
+  #graph{display:block;width:100%;height:auto}
+  /* 节点默认暗，执行过的才点亮——和参考图一样，让「跑到哪」一眼可见 */
+  #graph .nd{opacity:.4;transition:opacity .3s ease}
+  #graph .nd.on{opacity:.85}
+  #graph .nd.now{opacity:1}
+  #graph .nd.now rect:first-of-type{stroke-width:1.8;stroke:var(--accent)}
+  #graph .nd.ok{opacity:1}
+  #graph .nd.ok rect:first-of-type{fill:var(--ok-soft);stroke:#bfe4d5}
+  #graph .nd.err{opacity:1}
+  #graph .nd.err rect:first-of-type{fill:var(--err-soft);stroke:#f0bdb7}
+
+  #graph .ed{
+    fill:none;stroke:#ccd5e1;stroke-width:1.2;opacity:.45;
+    marker-end:url(#arrowhead);transition:opacity .3s ease,stroke .3s ease;
+  }
+  #graph .ed-route{stroke:#c8b48e}
+  #graph .ed-error{stroke:#d9a49e}
+  #graph .ed-deny{stroke:#d9a49e}
+  #graph .ed.on{stroke:var(--accent);opacity:.65}
+  #graph .ed.now{stroke:var(--accent);opacity:1;stroke-width:1.6}
+  /* 分支条件标签：默认很淡，走到该分支时才提亮 */
+  #graph .edge-label{opacity:.55;transition:opacity .2s ease}
+  #graph .edge-label.on{opacity:1;font-weight:700}
+
+  .diagram-bar{
+    display:flex;align-items:center;gap:10px;
+    margin-top:10px;padding:9px 2px 0;border-top:1px solid var(--line2);
+  }
+  .diagram-bar .di{
+    font-family:var(--mono);font-size:10.5px;color:var(--muted);min-width:20px;
+  }
+  .diagram-bar .dc{font-size:12px;color:var(--ink2);line-height:1.5}
+  .legend{
+    display:flex;gap:14px;flex-wrap:wrap;margin-top:9px;
+    font-size:10.5px;color:var(--muted);
+  }
+  .legend span{display:flex;align-items:center;gap:5px}
+  .legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
+
+  /* ── 运行时间线（核心）─────────────────────────────── */
+  .tl{position:relative}
+  .tl-phase{
+    display:flex;align-items:center;gap:8px;margin:14px 0 8px;
+  }
+  .tl-phase:first-child{margin-top:0}
+  .tl-phase .ln{height:1px;flex:1;background:var(--line2)}
+  .tl-phase .lb{
+    font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted);font-weight:680;white-space:nowrap;
+  }
+  .tl-phase .num{
+    font-family:var(--mono);font-size:10px;font-weight:700;
+    background:var(--ink);color:#fff;border-radius:5px;padding:1px 6px;
+  }
+  .tl-item{
+    display:grid;grid-template-columns:auto 1fr;gap:10px;
+    padding:7px 10px;border-radius:7px;margin-bottom:3px;transition:.12s;
+    border:1px solid transparent;
+  }
+  .tl-item:hover{background:var(--card);border-color:var(--line)}
+  .tl-item .t{
+    font-family:var(--mono);font-size:10px;color:var(--muted);
+    padding-top:2px;white-space:nowrap;
+  }
+  .tl-item .body{min-width:0}
+  .tl-item .row1{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .tl-item .nm{font-family:var(--mono);font-size:12px;font-weight:640}
+  .tl-item .tag{
+    font-family:var(--mono);font-size:9.5px;padding:0 5px;border-radius:3px;
+    background:var(--code);color:var(--ink3);
+  }
+  .tl-item .ms{font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:auto}
+  .tl-item .ms.slow{color:var(--warn);font-weight:640}
+  .tl-item .out{
+    margin-top:4px;font-family:var(--mono);font-size:11px;line-height:1.5;
+    color:var(--ink2);background:var(--code);border-radius:5px;padding:5px 8px;
+    white-space:pre-wrap;word-break:break-word;max-height:110px;overflow:auto;
+  }
+  .tl-item.a-start .nm{color:var(--accent)}
+  .tl-item.a-finish .nm{color:var(--ok)}
+  .tl-item.a-err .nm{color:var(--err)}
+  .tl-item.a-edge .nm{color:var(--warn)}
+  .tl-item.a-edge{margin-left:14px;padding-top:3px;padding-bottom:3px}
+  .tl-item.a-edge .t{visibility:hidden}
+  /* 循环轮次徽标：只在对同一节点重复执行时出现，让「又跑一遍」一眼可见 */
+  .loop-badge{
+    font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.02em;
+    padding:1px 6px;border-radius:99px;background:var(--warn-soft);color:var(--warn);
+  }
+  /* 分支/错误备注：弱化成一行小字，不占节点记录的视觉层级 */
+  .tl-note{
+    display:flex;gap:8px;align-items:baseline;
+    padding:2px 10px 2px 44px;margin-bottom:2px;
+    font-family:var(--mono);font-size:10.5px;color:var(--muted);
+  }
+  .tl-note .t{font-size:9.5px;color:#b3bcc9;flex-shrink:0}
+  .tl-note.a-branch{color:var(--ink3)}
+  .tl-note.a-err{color:var(--err)}
+  .tl-empty{
+    padding:26px 14px;text-align:center;color:var(--muted);font-size:12.5px;
+    border:1px dashed var(--line);border-radius:10px;line-height:1.7;
+  }
+
+  /* ── 控制台 ─────────────────────────────────────────── */
+  .field{margin-bottom:11px}
+  .field label{display:block;font-size:11.5px;color:var(--ink3);margin-bottom:4px;font-weight:550}
+  textarea,input[type=text]{
+    width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;
+    font-family:var(--mono);font-size:12px;background:var(--card);color:var(--ink);
+    resize:vertical;transition:.14s;
+  }
+  textarea:focus,input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .btns{display:flex;gap:8px;margin-bottom:12px}
+  button{
+    padding:8px 16px;border:1px solid var(--accent);background:var(--accent);color:#fff;
+    border-radius:7px;font-size:13px;font-weight:620;cursor:pointer;font-family:inherit;
+    transition:.14s;
+  }
+  button:hover:not(:disabled){filter:brightness(1.07);box-shadow:0 2px 8px rgba(27,92,255,.22)}
+  button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  button.ghost{background:var(--card);color:var(--ink3);border-color:var(--line)}
+  button.ghost:hover:not(:disabled){border-color:var(--accent);color:var(--accent);box-shadow:none}
+
+  .pill{
+    display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;
+    font-size:11.5px;font-weight:640;margin-bottom:10px;
+  }
+  .pill.ok{background:var(--ok-soft);color:var(--ok)}
+  .pill.run{background:var(--accent-soft);color:var(--accent)}
+  .pill.wait{background:var(--warn-soft);color:var(--warn)}
+  .pill.fail{background:var(--err-soft);color:var(--err)}
+  .pill .spin{margin:0}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .spin{
+    width:9px;height:9px;border:1.5px solid currentColor;border-top-color:transparent;
+    border-radius:50%;display:inline-block;animation:spin .7s linear infinite;
+  }
+  .tl-item.a-start .spin{color:var(--accent);margin-left:4px}
+  .tl-item.a-start.live{border-color:var(--accent-soft);background:#f7f9ff}
+  .tl-item.a-start.live .ms{color:var(--accent)}
+
+  /* ── choose 面板 ────────────────────────────────────── */
+  .choice{
+    margin:12px 0;border:1.5px solid var(--accent);border-radius:11px;
+    background:var(--accent-soft);padding:13px;animation:breathe 2s ease-in-out infinite;
+  }
+  .choice.done{animation:none;border-color:#bfe4d5;background:var(--ok-soft)}
+  .choice-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+  .choice-badge{
+    font-size:10px;font-weight:700;letter-spacing:.03em;padding:2px 7px;
+    border-radius:5px;background:var(--accent);color:#fff;
+  }
+  .choice-badge.done{background:var(--ok)}
+  .choice-node{font-family:var(--mono);font-size:11px;color:var(--ink3)}
+  .choice-notice{
+    margin-bottom:9px;padding:7px 10px;border-radius:7px;
+    background:var(--warn-soft);border:1px solid #f0d3b8;
+    color:var(--warn);font-size:12px;font-weight:620;
+  }
+  .choice-q{font-size:13px;font-weight:600;margin-bottom:11px;white-space:pre-wrap;line-height:1.6}
+  .opt{
+    display:flex;align-items:center;gap:9px;width:100%;text-align:left;
+    margin-bottom:7px;padding:10px 13px;border:1.5px solid #cfdcff;border-radius:8px;
+    background:var(--card);cursor:pointer;font-family:inherit;font-size:13px;color:var(--ink);
+    transition:.13s;
+  }
+  .opt:hover:not(:disabled){border-color:var(--accent);transform:translateX(2px)}
+  .opt:disabled{opacity:.5;cursor:default;transform:none}
+  .opt .lb{flex:1;font-weight:560}
+  .opt .vl{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+  .choice-err{
+    margin-top:8px;padding:7px 10px;border-radius:6px;font-size:12px;font-weight:600;
+    background:var(--err-soft);color:var(--err);
+  }
+  .choice-done-txt{font-size:12.5px;color:var(--ok);font-weight:640}
+
+  .result{
+    margin-top:12px;border:1px solid var(--line);border-radius:9px;background:var(--card);
+    padding:11px;font-family:var(--mono);font-size:11.5px;line-height:1.6;
+    white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--ink2);
+  }
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:11px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .stat .v{font-family:var(--mono);font-size:15px;font-weight:680;letter-spacing:-.01em}
+  .stat .k{font-size:10px;color:var(--muted);margin-top:1px}
+  .stat .v.slow{color:var(--warn)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><b>agent-loop</b><span>流程运行台</span></div>
+  <div class="live"><span class="dot" id="dot"></span><span id="health">连接中…</span></div>
+  <div class="spacer"></div>
+  <span class="mono" id="endpoint" style="font-size:11px;color:var(--muted)"></span>
+</header>
+
+<div class="shell">
+  <!-- 流程列表 -->
+  <div class="col col-pad">
+    <div class="h">流程</div>
+    <div id="flows"></div>
+  </div>
+
+  <!-- 结构图 -->
+  <div class="col col-pad">
+    <div class="h">结构 <em id="flowName"></em></div>
+    <div class="diagram-wrap">
+      <svg id="graph" viewBox="0 0 720 520" role="img" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div class="diagram-bar">
+      <span class="di" id="dIdx">00</span>
+      <span class="dc" id="dCap">点击运行，按执行顺序点亮节点</span>
+    </div>
+    <div class="legend">
+      <span><i style="background:#1b5cff"></i>Agent</span>
+      <span><i style="background:#0f8f6b"></i>选择</span>
+      <span><i style="background:#b25a13"></i>分支</span>
+      <span><i style="background:#8994a6"></i>处理</span>
+      <span><i style="background:#7b47e0"></i>工具</span>
+    </div>
+  </div>
+
+  <!-- 执行 -->
+  <div class="col col-pad">
+    <div class="h">执行</div>
+
+    <div class="field">
+      <label for="input">输入 JSON</label>
+      <textarea id="input" rows="3">{}</textarea>
+    </div>
+    <div class="field">
+      <label for="choices">自动选择（留空则手动点击）</label>
+      <input type="text" id="choices" placeholder="按顺序回答，如 train,hotel-a">
+    </div>
+    <div class="btns">
+      <button id="runBtn" disabled>运行</button>
+      <button class="ghost" id="clearBtn">清空</button>
+    </div>
+
+    <div id="stats" class="stats" style="display:none">
+      <div class="stat"><div class="v" id="stNodes">0</div><div class="k">节点执行</div></div>
+      <div class="stat"><div class="v" id="stDur">0ms</div><div class="k">总耗时</div></div>
+      <div class="stat"><div class="v" id="stRounds">0</div><div class="k">人工选择</div></div>
+    </div>
+
+    <div id="choiceBox"></div>
+    <div id="statePill"></div>
+    <div id="result" class="result" style="display:none"></div>
+
+    <div class="h" style="margin-top:18px">执行时间线</div>
+    <div id="timeline" class="tl"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const params = new URLSearchParams(location.search);
+  const API = params.get("api") || "";
+  const TOKEN = params.get("token") || "";
+  const $ = (id) => document.getElementById(id);
+
+  let flows = [];
+  let current = null;
+  let running = false;
+  let activeRunID = "";
+  let choiceRound = 0;
+  let rounds = 0;
+  let nodeRuns = 0;
+  const startedAt = new Map();   // nodeId -> 最近一次开始的时刻（用于估算进行中耗时）
+
+  // ── DOM helpers ────────────────────────────────────────────
+  function el(tag, props, children) {
+    const n = document.createElement(tag);
+    if (props) Object.keys(props).forEach(k => {
+      if (k === "class") n.className = props[k];
+      else if (k === "text") n.textContent = props[k];
+      else if (k === "dataset") Object.assign(n.dataset, props[k]);
+      else if (k === "style") n.style.cssText = props[k];
+      else n.setAttribute(k, props[k]);
+    });
+    (children || []).forEach(c => {
+      if (c == null) return;
+      n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    });
+    return n;
+  }
+  const clear = (n) => { while (n.firstChild) n.removeChild(n.firstChild); };
+
+  function fmtDur(ms) {
+    if (ms < 1000) return Math.round(ms) + "ms";
+    if (ms < 60000) return (ms / 1000).toFixed(2) + "s";
+    return Math.floor(ms / 60000) + "m" + Math.round((ms % 60000) / 1000) + "s";
+  }
+  function clock() {
+    return new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  }
+
+  // ── transport ──────────────────────────────────────────────
+  function headers(extra) {
+    const h = Object.assign({ "content-type": "application/json" }, extra || {});
+    if (TOKEN) h["authorization"] = "Bearer " + TOKEN;
+    return h;
+  }
+  async function api(path, opts) {
+    const res = await fetch(API + path, Object.assign({ headers: headers() }, opts || {}));
+    const text = await res.text();
+    let body; try { body = text ? JSON.parse(text) : {}; } catch { body = { raw: text }; }
+    if (!res.ok) throw new Error((body && body.error && body.error.message) || res.statusText);
+    return body;
+  }
+
+  // ── health ─────────────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      await api("/health");
+      $("dot").className = "dot on"; $("health").textContent = "已连接";
+    } catch (e) {
+      $("dot").className = "dot off"; $("health").textContent = "连接失败";
+    }
+  }
+
+  // ── flows ──────────────────────────────────────────────────
+  async function loadFlows() {
+    try {
+      const b = await api("/v1/flows");
+      flows = b.flows || [];
+      renderFlows();
+      if (current === null && flows.length) selectFlow(0);
+    } catch (e) {
+      clear($("flows"));
+      $("flows").appendChild(el("div", { class: "tl-empty", text: "加载失败：" + e.message }));
+    }
+  }
+  function renderFlows() {
+    clear($("flows"));
+    if (!flows.length) {
+      $("flows").appendChild(el("div", { class: "tl-empty", text: "配置中没有 pipeline" }));
+      return;
+    }
+    flows.forEach((f, i) => {
+      const item = el("div", { class: "flow" + (current === i ? " on" : "") }, [
+        el("div", { class: "nm", text: f.name }),
+        el("div", { class: "ds", text: f.description || f.entry || "" }),
+      ]);
+      item.onclick = () => selectFlow(i);
+      $("flows").appendChild(item);
+    });
+  }
+  function selectFlow(i) {
+    current = i; renderFlows();
+    const f = flows[i];
+    $("flowName").textContent = f.name;
+    $("runBtn").disabled = false;
+    renderGraph(f);
+  }
+
+  // ── graph ──────────────────────────────────────────────────
+  // ── graph（SVG 泳道图）─────────────────────────────────────
+  //
+  // 参考图的做法值得学：节点默认暗、执行时点亮、箭头带方向、底部字幕条讲解。
+  // 泳道按节点类型分组——一眼能看出「哪些是模型、哪些是人选择、哪些是纯处理」，
+  // 这是扁平列表给不了的信息。
+  const LANE_ORDER = ["agent", "choose", "branch", "go", "transform", "tool", "approval",
+                      "loop", "map", "parallel", "subflow"];
+  const LANE_LABEL = {
+    agent: "模型", choose: "人工选择", branch: "分支", go: "工具调用",
+    transform: "处理", tool: "工具", approval: "审批", loop: "循环",
+    map: "并行映射", parallel: "并行", subflow: "子流程",
+  };
+  const KIND_COLOR = {
+    agent: "#1b5cff", choose: "#0f8f6b", branch: "#b25a13", go: "#7b47e0",
+    transform: "#8994a6", tool: "#7b47e0", approval: "#c02b1d",
+    loop: "#9a7b00", map: "#9a7b00", parallel: "#9a7b00", subflow: "#0f8f6b",
+  };
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs, children) {
+    const n = document.createElementNS(SVGNS, tag);
+    if (attrs) Object.keys(attrs).forEach(k => n.setAttribute(k, attrs[k]));
+    (children || []).forEach(c => c && n.appendChild(c));
+    return n;
+  }
+
+  let graphLayout = null;   // {nodes:Map(id->{x,y,w,h}), edges:[...]}
+
+  function renderGraph(f) {
+    const svg = $("graph");
+    clear(svg);
+    const nodes = f.nodes || [];
+    if (!nodes.length) {
+      svg.appendChild(sv("text", { x: 360, y: 240, "text-anchor": "middle",
+        fill: "#8994a6", "font-size": 13 }, [document.createTextNode("该流程没有节点")]));
+      return;
+    }
+    const byID = new Map(nodes.map(n => [n.id, n]));
+
+    // ── 1. 布局：按执行主路径纵向排；分支横向并列；回边走外圈。
+    //
+    // 旧做法把 BFS 层当列、再用「蛇形折行」塞进 5 列，结果是一条主链被
+    // 折成锯齿，分支与回边全挤在同一片区域，节点名还被截成 13 个字符。
+    // 现在按图的实际形状排：depth 决定行（从上往下就是执行顺序），
+    // 同一 depth 上的分支并排，回边统一绕左侧/右侧外圈走虚线。
+    //
+    // 回边必须先识别出来：DFS 时指向 ancestor 的边即回边，它们
+    // 既不参与 depth 计算（否则绕环就 +1，永不收敛），也不影响列的分配。
+    const succ = (n) => {
+      const out = [];
+      if (n.next) out.push({ to: n.next, kind: "next" });
+      if (n.onErrorNext) out.push({ to: n.onErrorNext, kind: "error" });
+      if (n.onDeny) out.push({ to: n.onDeny, kind: "deny" });
+      (n.edges || []).forEach(e => e && e.to && out.push({ to: e.to, kind: e.kind || "route", label: e.label }));
+      return out;
+    };
+
+    const backEdges = new Set();   // "from→to"
+    const dfsState = new Map();    // 0=visiting 1=done
+    const markBack = (id, stack) => {
+      dfsState.set(id, 0); stack.add(id);
+      const n = byID.get(id);
+      (n ? succ(n) : []).forEach(({ to }) => {
+        if (!byID.has(to)) return;
+        if (stack.has(to)) backEdges.add(id + "\u2192" + to);
+        else if (!dfsState.has(to)) markBack(to, stack);
+      });
+      stack.delete(id); dfsState.set(id, 1);
+    };
+    markBack(f.entry || nodes[0].id, new Set());
+
+    // depth = 沿非回边的最长距离（最长而不是最短，分支汇合点才不会被提上去）
+    const depth = new Map();
+    depth.set(f.entry || nodes[0].id, 0);
+    const queue = [f.entry || nodes[0].id];
+    let guard = 0;
+    while (queue.length) {
+      if (++guard > nodes.length * nodes.length + 100) {
+        console.warn("graph depth did not converge");
+        break;
+      }
+      const cur = queue.shift();
+      const n = byID.get(cur);
+      if (!n) continue;
+      succ(n).forEach(({ to }) => {
+        if (!byID.has(to) || backEdges.has(cur + "\u2192" + to)) return;
+        const d = depth.get(cur) + 1;
+        if (!depth.has(to) || depth.get(to) < d) { depth.set(to, d); queue.push(to); }
+      });
+    }
+    // 只被回边指向、主路径到不了的节点（如兜底分支）放最后一排
+    nodes.forEach(n => { if (!depth.has(n.id)) depth.set(n.id, 0); });
+
+    const rowsByDepth = new Map();
+    nodes.forEach(n => {
+      const d = depth.get(n.id);
+      if (!rowsByDepth.has(d)) rowsByDepth.set(d, []);
+      rowsByDepth.get(d).push(n);
+    });
+    const depths = [...rowsByDepth.keys()].sort((a, b) => a - b);
+
+    // 列宽按最长节点名算，不再截断标签
+    const CH = 6.6;   // 单宽字符近似宽度
+    const NWMIN = 128;
+    const nodeWidth = (id) => Math.max(NWMIN, Math.round(id.length * CH) + 62);
+    const rowHeight = 54;        // 行间距
+    const colGap = 20;           // 并列分支的水平间距
+    const PADX = 70, PADY = 34;  // 外圈回边需要留出跑线的空间
+
+    // 每一行按分支数确定宽度，整列居中
+    const rowWidths = depths.map(d => {
+      const list = rowsByDepth.get(d);
+      return list.reduce((s, n) => s + nodeWidth(n.id), 0) + (list.length - 1) * colGap;
+    });
+    const W = PADX * 2 + Math.max(...rowWidths);
+    const H = PADY * 2 + (depths.length - 1) * rowHeight + 40;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+    const pos = new Map();
+    depths.forEach((d, row) => {
+      const list = rowsByDepth.get(d);
+      const total = rowWidths[row];
+      let x = (W - total) / 2;
+      const y = PADY + row * rowHeight;
+      list.forEach(n => {
+        const w = nodeWidth(n.id);
+        pos.set(n.id, { x, y, w, h: 30, depth: d, row });
+        x += w + colGap;
+      });
+    });
+
+    // ── 2. 连线：正向边走行间直线/曲线；回边绕外圈走虚线。
+    // 每行的直出边都从节点底部中心出发，减少交叉。
+    const edgeLayer = sv("g");
+    nodes.forEach(n => {
+      const a = pos.get(n.id);
+      if (!a) return;
+      succ(n).forEach((t) => {
+        const b = pos.get(t.to);
+        if (!b) return;
+        const isBack = backEdges.has(n.id + "\u2192" + t.to) || b.row <= a.row;
+        let d;
+        if (!isBack) {
+          const x1 = a.x + a.w / 2, y1 = a.y + a.h;
+          const x2 = b.x + b.w / 2, y2 = b.y;
+          if (Math.abs(x1 - x2) < 2) {
+            d = `M${x1} ${y1} L${x2} ${y2}`;
+          } else {
+            // 相邻行；向下弯出去，跨层时弯得更缓
+            const my = y1 + (y2 - y1) * 0.5;
+            d = `M${x1} ${y1} C${x1} ${my} ${x2} ${my} ${x2} ${y2}`;
+          }
+        } else {
+          // 回边：从节点左侧向外绕，再从目标左侧进入，避开主体
+          const x1 = a.x, y1 = a.y + a.h / 2;
+          const x2 = b.x, y2 = b.y + b.h / 2;
+          const lane = 16 + (a.depth % 3) * 8;
+          d = `M${x1} ${y1} C${x1 - lane - 14} ${y1} ${x2 - lane - 14} ${y2} ${x2} ${y2}`;
+        }
+        const p = sv("path", {
+          d, class: "ed ed-" + t.kind,
+          "data-from": n.id, "data-to": t.to,
+        });
+        if (isBack) p.setAttribute("stroke-dasharray", "4 3");
+        edgeLayer.appendChild(p);
+
+        // 分支边带条件标签：不标出来就看不出两条分支为何分开。
+        // 条件是一段表达式，自己描述「何时走这条」，所以拆两行完整显示，
+        // 不截断成 state.ticketChoice ==… 这种看不出所以然的样子。
+        if (t.label) {
+          const approxW = Math.min(t.label.length, 24) * 5.2;
+          let lx, ly, anchor = "middle";
+          if (isBack) {
+            lx = Math.min(a.x, b.x) - 10; ly = (a.y + b.y) / 2 + 8; anchor = "end";
+          } else if (Math.abs(b.x + b.w / 2 - (a.x + a.w / 2)) > 10) {
+            // 分支向侧下方：标签放在目标节点上方，不压住主干
+            lx = b.x + b.w / 2; ly = b.y - 14; anchor = "middle";
+          } else {
+            lx = a.x + a.w / 2; ly = a.y + a.h + 13; anchor = "middle";
+          }
+          const half = approxW / 2;
+          if (anchor === "end") lx = Math.max(lx, approxW + 4);
+          else lx = Math.min(Math.max(lx, half + 4), W - half - 4);
+
+          // 两行显示：取 == 两侧各一行，读起来是「变量 / 取值」
+          let line1 = t.label, line2 = "";
+          const m = t.label.match(/^(\S+)\s*(==|!=)\s*(.+)$/);
+          if (m) { line1 = m[1] + " " + m[2]; line2 = m[3]; }
+          else if (t.label.length > 16) { line1 = t.label.slice(0, 16); line2 = t.label.slice(16); }
+
+          const mkText = (yy, str) => sv("text", {
+            x: lx, y: yy, "font-size": 8.5, fill: "#9a7b00",
+            "text-anchor": anchor,
+            "font-family": "ui-monospace,Menlo,monospace",
+            class: "edge-label", "data-edge": n.id + "\u2192" + t.to,
+          }, [document.createTextNode(str)]);
+          edgeLayer.appendChild(mkText(ly, line1));
+          if (line2) edgeLayer.appendChild(mkText(ly + 10, line2));
+        }
+      });
+    });
+    svg.appendChild(edgeLayer);
+
+    // ── 3. 节点：左侧色条表示 kind，名称不截断，右侧留 ×N 徽标位
+    const nodeLayer = sv("g");
+    nodes.forEach(n => {
+      const a = pos.get(n.id);
+      if (!a) return;
+      const g = sv("g", { class: "nd", id: "n-" + n.id, "data-kind": n.kind });
+      g.appendChild(sv("rect", {
+        x: a.x, y: a.y, width: a.w, height: a.h, rx: 7,
+        fill: "#fff", stroke: "#dfe5ee", "stroke-width": 1,
+      }));
+      g.appendChild(sv("rect", {
+        x: a.x, y: a.y + 5, width: 3, height: a.h - 10, rx: 2,
+        fill: KIND_COLOR[n.kind] || "#8994a6",
+      }));
+      g.appendChild(sv("text", {
+        x: a.x + 13, y: a.y + a.h / 2 + 1, "font-size": 10.5,
+        fill: "#0e1116", "dominant-baseline": "central",
+        "font-family": "ui-monospace,Menlo,monospace",
+      }, [document.createTextNode(n.id)]));
+
+      const badge = sv("text", {
+        id: "vis-" + n.id, x: a.x + a.w - 6, y: a.y + a.h / 2 + 1, "font-size": 8.5,
+        "text-anchor": "end", fill: "#b25a13", "font-weight": "700",
+        "dominant-baseline": "central", style: "display:none",
+      });
+      g.appendChild(badge);
+      nodeLayer.appendChild(g);
+    });
+    svg.appendChild(nodeLayer);
+
+    // ── 5. 箭头
+    const defs = sv("defs");
+    const marker = sv("marker", {
+      id: "arrowhead", viewBox: "0 0 10 10", refX: 8, refY: 5,
+      markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse",
+    });
+    marker.appendChild(sv("path", {
+      d: "M2 1L8 5L2 9", fill: "none", stroke: "context-stroke",
+      "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round",
+    }));
+    defs.appendChild(marker);
+    svg.insertBefore(defs, svg.firstChild);
+
+    graphLayout = pos;
+  }
+
+  function resetMarks() {
+    // SVG 节点：清掉执行态，回到「暗」——未执行和已执行必须能区分
+    document.querySelectorAll("#graph .nd").forEach(n => {
+      n.classList.remove("on", "now", "ok", "err");
+    });
+    document.querySelectorAll("#graph .ed").forEach(e => e.classList.remove("on", "now"));
+    document.querySelectorAll("#graph [id^='vis-']").forEach(v => {
+      v.textContent = ""; v.style.display = "none";
+    });
+    clear($("timeline"));
+    startedAt.clear();
+    tlPhase = 0;
+    if (liveTimer) { clearInterval(liveTimer); liveTimer = 0; }
+    rounds0();
+  }
+
+  function rounds0() {
+    const idx = $("dIdx"), cap = $("dCap");
+    if (idx) idx.textContent = "00";
+    if (cap) cap.textContent = "点击运行，按执行顺序点亮节点";
+  }
+
+  // ── stats & pill ───────────────────────────────────────────
+  function setPill(kind, text, spin) {
+    clear($("statePill"));
+    const kids = [];
+    if (spin) kids.push(el("span", { class: "spin" }));
+    kids.push(el("span", { text }));
+    $("statePill").appendChild(el("span", { class: "pill " + kind }, kids));
+  }
+  function refreshStats() {
+    $("stats").style.display = "grid";
+    $("stNodes").textContent = String(nodeRuns);
+    $("stRounds").textContent = String(rounds);
+  }
+
+  // ── choose controls ────────────────────────────────────────
+  function renderChoice(data) {
+    clear($("choiceBox"));
+    choiceRound++;
+    const box = el("div", { class: "choice" });
+
+    box.appendChild(el("div", { class: "choice-head" }, [
+      el("span", { class: "choice-badge", text: "待选择 #" + choiceRound }),
+      el("span", { class: "choice-node", text: data.node || "" }),
+    ]));
+    if (data.notice) box.appendChild(el("div", { class: "choice-notice", text: data.notice }));
+    box.appendChild(el("div", { class: "choice-q", text: data.question || "请选择" }));
+
+    const opts = data.options || [];
+    if (!opts.length) {
+      box.appendChild(el("div", { class: "choice-err", text: "该节点没有提供选项" }));
+      $("choiceBox").appendChild(box);
+      return;
+    }
+    opts.forEach(o => {
+      const btn = el("button", { class: "opt" }, [
+        el("span", { class: "lb", text: o.label || o.value }),
+        o.label && o.label !== o.value ? el("span", { class: "vl", text: o.value }) : null,
+      ]);
+      btn.onclick = () => submitChoice(box, o.value);
+      box.appendChild(btn);
+    });
+    $("choiceBox").appendChild(box);
+  }
+
+  function markAnswered(value) {
+    const box = $("choiceBox").querySelector(".choice");
+    if (!box) return;
+    box.classList.add("done");
+    clear(box);
+    box.appendChild(el("div", { class: "choice-head" }, [
+      el("span", { class: "choice-badge done", text: "已选 #" + choiceRound }),
+    ]));
+    box.appendChild(el("div", { class: "choice-done-txt", text: "已选择：" + value }));
+    rounds++; refreshStats();
+  }
+
+  async function submitChoice(box, value) {
+    box.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    const old = box.querySelector(".choice-err"); if (old) old.remove();
+    if (!activeRunID) {
+      box.appendChild(el("div", { class: "choice-err", text: "缺少 runId，无法提交" }));
+      box.querySelectorAll("button").forEach(b => { b.disabled = false; });
+      return;
+    }
+    try {
+      const res = await fetch(API + "/v1/flows/" + encodeURIComponent(flows[current].name) + "/answer", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ runId: activeRunID, value }),
+      });
+      if (!res.ok) throw new Error(await res.text() || res.statusText);
+      markAnswered(value);
+    } catch (e) {
+      box.appendChild(el("div", { class: "choice-err", text: "提交失败：" + e.message }));
+      box.querySelectorAll("button").forEach(b => { b.disabled = false; });
+    }
+  }
+
+  // ── run ────────────────────────────────────────────────────
+  async function runFlow() {
+    if (current === null || running) return;
+    let input;
+    try { input = JSON.parse($("input").value || "{}"); }
+    catch (e) { setPill("fail", "输入不是合法 JSON"); return; }
+
+    running = true; choiceRound = 0; rounds = 0; nodeRuns = 0;
+    $("runBtn").disabled = true; $("runBtn").textContent = "运行中…";
+    resetMarks(); clear($("choiceBox"));
+    $("result").style.display = "none";
+    refreshStats();
+    setPill("run", "运行中", true);
+
+    const c = $("choices").value.trim();
+    if (c) input.__choices = c.split(",").map(s => s.trim()).filter(Boolean);
+
+    try {
+      const res = await fetch(API + "/v1/flows/" + encodeURIComponent(flows[current].name) + "/run", {
+        method: "POST", headers: headers({ accept: "text/event-stream" }),
+        body: JSON.stringify({ input }),
+      });
+      if (!res.ok) throw new Error(await res.text() || res.statusText);
+      await consume(res);
+    } catch (e) {
+      addNote("err", e.message, clock());
+      setPill("fail", "失败：" + e.message);
+    } finally {
+      // This block must always run. An earlier version called a helper that did
+      // not exist here; the resulting ReferenceError escaped the catch, skipped
+      // finally, and left the page stuck on 运行中 forever with `running` still
+      // true — every later click was swallowed by the `if (running) return`
+      // guard at the top of runFlow.
+      running = false;
+      $("runBtn").disabled = false; $("runBtn").textContent = "运行";
+    }
+  }
+
+  async function consume(res) {
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", final = null;
+
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const frame = buf.slice(0, i); buf = buf.slice(i + 2);
+        const p = parseFrame(frame);
+        if (!p) continue;
+        handle(p.event, p.data);
+        if (p.event === "result" || p.event === "run.finish") final = p.data;
+      }
+    }
+
+    if (final) {
+      activeRunID = final.runId || activeRunID;
+      const st = final.status || "completed";
+      const total = typeof final.durationMs === "number" ? final.durationMs : 0;
+      $("stDur").textContent = fmtDur(total);
+      $("stDur").classList.toggle("slow", total >= 3000);
+      setPill(st === "completed" ? "ok" : "fail",
+        (st === "completed" ? "完成" : st) + " · 总耗时 " + fmtDur(total));
+      $("result").style.display = "block";
+      // 面板要回答“这趟跑出了什么”，而不是“最后一个节点吐了什么”。
+      // run 的最后一跳通常是 done/finish 这类终结节点（输出 {finished:true}），
+      // 真正有意义的结论在它前面那个业务节点里（这里是 finalize 的 summary）。
+      // 所以优先展示带 summary/status 的业务产出，找不到再回落到 result。
+      const outs = final.outputs || {};
+      const pick = (["finalize", "finish", "summary"]
+        .map(k => outs[k])
+        .find(v => v && typeof v === "object" && ("summary" in v || "status" in v)));
+      $("result").textContent = JSON.stringify(
+        pick !== undefined ? pick : (final.result !== undefined ? final.result : final), null, 2);
+    } else {
+      setPill("ok", "已结束");
+    }
+  }
+
+  function parseFrame(f) {
+    let ev = "message"; const d = [];
+    f.split("\n").forEach(l => {
+      if (l.startsWith(":")) return;
+      if (l.startsWith("event:")) ev = l.slice(6).trim();
+      else if (l.startsWith("data:")) d.push(l.slice(5).trim());
+    });
+    if (!d.length) return null;
+    try { return { event: ev, data: JSON.parse(d.join("\n")) }; }
+    catch { return { event: ev, data: { raw: d.join("\n") } }; }
+  }
+
+  // ── event handling ─────────────────────────────────────────
+  //
+  // 时间线的原则：一次「节点执行」= 一行。start 只负责点亮，finish 才落行，
+  // 否则每个节点会出现两条记录，循环时噪音翻倍，反而看不清。
+  const pending = new Map();   // nodeId -> {kind, at}
+
+  function handle(ev, data) {
+    if (data && data.runId) activeRunID = data.runId;
+    const node = data && (data.node || data.nodeId);
+    const now = performance.now();
+
+    if (ev === "choice.requested") {
+      // 人工选择时流程是阻塞的，不是“还在跑”：pill 要说清楚在等人，
+      // 否则用户不填自动选择时会以为卡死。
+      setPill("wait", "等待人工选择 · " + (data.node || ""), false);
+      renderChoice(data); return;
+    }
+    if (ev === "choice.resolved") { markAnswered(data.value || ""); setPill("run", "运行中", true); return; }
+
+    if (ev === "flow.node.start") {
+      nodeRuns++;
+      pending.set(node, { kind: data.kind || "", at: now });
+      startedAt.set(node, now);
+      const n = $("n-" + node);
+      // now = 正在执行（高亮），on = 已到达过。两者都在暗底上可见。
+      if (n) { n.classList.remove("err", "ok"); n.classList.add("on", "now"); }
+      const idx = $("dIdx");
+      if (idx) idx.textContent = String(nodeRuns).padStart(2, "0");
+      const cap = $("dCap");
+      if (cap) cap.textContent = (data.kind || "节点") + " · " + node + " 执行中";
+      addLiveRow(node, data.kind || "", data.visit || 1);
+      refreshStats();
+      return;
+    }
+
+    if (ev === "flow.node.finish") {
+      const ms = typeof data.durationMs === "number" ? data.durationMs : 0;
+      const p = pending.get(node) || { kind: "", at: now - ms };
+      pending.delete(node);
+      startedAt.delete(node);
+      removeLiveRow(node);
+
+      const n = $("n-" + node);
+      if (n) {
+        n.classList.remove("now");
+        n.classList.add(data.status === "error" ? "err" : "ok");
+      }
+      // 走过的边点亮，让流程图能反映这一轮实际路径
+      document.querySelectorAll(`#graph .ed[data-from="${node}"]`).forEach(e => {
+        e.classList.add("on");
+      });
+      if (data.visits) {
+        const v = $("vis-" + node);
+        if (v) { v.style.display = ""; v.textContent = "×" + data.visits; }
+      }
+      const cap = $("dCap");
+      if (cap) cap.textContent = node + " 完成 · " + fmtDur(ms);
+
+      // 第 1 次执行时不显示 "第 1 次"，减少视觉噪音；2 次以上才标注。
+      const visit = data.visits || 1;
+      addEntry({
+        at: p.at, ms, node, kind: p.kind, visit,
+        ok: data.status !== "error",
+        output: data.output,
+      });
+      return;
+    }
+
+    // 分支走向与错误：作为独立小行，但样式弱化
+    if (ev === "flow.branch") {
+      document.querySelectorAll(`#graph .ed[data-from="${data.node}"][data-to="${data.to}"]`)
+        .forEach(e => e.classList.add("now"));
+      addNote("branch", (data.node || "") + " → " + (data.to || ""), clock());
+      return;
+    }
+    if (ev === "flow.edge") {
+      // 走过的边点亮，让流程图能反映这一轮实际路径（不等 node.finish）
+      const from = data.from || "", to = data.to || "";
+      document.querySelectorAll(`#graph .ed[data-from="${from}"][data-to="${to}"]`)
+        .forEach(e => e.classList.remove("now"));
+      document.querySelectorAll(`#graph .ed[data-from="${from}"]`)
+        .forEach(e => e.classList.add("on"));
+      addEdgeRow(from, to);
+      return;
+    }
+    if (ev === "run.error") {
+      addNote("err", data.message || "run error", clock());
+      return;
+    }
+  }
+
+  // addEntry 渲染一条「节点执行」记录。
+  // 结构：【时刻】 节点名 ·kind ·第N次 ……… 耗时 / 输出摘要
+  function addEntry(e) {
+    const tl = $("timeline");
+    dropPlaceholder(tl);
+
+    // 阶段标题：每个节点第一次执行，或 choose 节点开启新一轮人工选择时，插一行分隔。
+    // 这样回边（pick_transport → book → …）在时间线上能看出“又转了一圈”，
+    // 而不是一条平铺到底的流水。
+    if (e.visit === 1 || e.kind === "choose") {
+      let label, num;
+      if (e.kind === "choose") { label = "人工选择"; num = String(++tlPhase); }
+      else { label = "节点"; num = String(++tlPhase); }
+      tl.appendChild(el("div", { class: "tl-phase" }, [
+        el("span", { class: "num", text: num }),
+        el("span", { class: "lb", text: label }),
+        el("span", { class: "ln" }),
+      ]));
+    }
+
+    const item = el("div", { class: "tl-item " + (e.ok ? "a-finish" : "a-err") });
+
+    // 左侧时刻
+    item.appendChild(el("div", { class: "t", text: clock() }));
+
+    const body = el("div", { class: "body" });
+    const row = el("div", { class: "row1" });
+    row.appendChild(el("span", { class: "nm", text: e.node }));
+    if (e.kind) row.appendChild(el("span", { class: "tag", text: e.kind }));
+    // 循环标记：只对重复执行的节点显示轮次，突出「又跑了一遍」
+    if (e.visit > 1) {
+      row.appendChild(el("span", { class: "loop-badge", text: "第 " + e.visit + " 轮" }));
+    }
+    if (e.ms >= 0) {
+      row.appendChild(el("span", { class: "ms" + (e.ms >= 1000 ? " slow" : ""), text: fmtDur(e.ms) }));
+    }
+    body.appendChild(row);
+
+    // 输出摘要：对象压成单行关键字段，长文本截断
+    const summary = summarizeOutput(e.output);
+    if (summary) body.appendChild(el("div", { class: "out", text: summary }));
+
+    item.appendChild(body);
+    tl.appendChild(item);
+    tl.scrollTop = tl.scrollHeight;
+  }
+
+  // addLiveRow / removeLiveRow：节点开始时先落一行「执行中」，带旋转标记和实时计时，
+  // 完成时由 addEntry 替换。之前 start 不落行，长时间节点（book_delay 1-5s）期间时间线是空的。
+  function addLiveRow(node, kind, visit) {
+    removeLiveRow(node);
+    const tl = $("timeline");
+    dropPlaceholder(tl);
+    const item = el("div", { class: "tl-item a-start live", dataset: { live: node } }, [
+      el("div", { class: "t", text: clock() }),
+      el("div", { class: "body" }, [
+        el("div", { class: "row1" }, [
+          el("span", { class: "nm", text: node }),
+          kind ? el("span", { class: "tag", text: kind }) : null,
+          visit > 1 ? el("span", { class: "loop-badge", text: "第 " + visit + " 轮" }) : null,
+          el("span", { class: "ms live-ms", text: "…" }),
+          el("span", { class: "spin" }),
+        ]),
+      ]),
+    ]);
+    tl.appendChild(item);
+    tl.scrollTop = tl.scrollHeight;
+    scheduleLiveTick();
+  }
+  function removeLiveRow(node) {
+    const r = $("timeline").querySelector(`.tl-item[data-live="${node}"]`);
+    if (r) r.remove();
+  }
+  // 实时计时：每 200ms 刷新所有进行中行的耗时
+  let liveTimer = 0;
+  function scheduleLiveTick() {
+    if (liveTimer) return;
+    liveTimer = setInterval(() => {
+      const rows = document.querySelectorAll("#timeline .tl-item.live");
+      if (!rows.length) { clearInterval(liveTimer); liveTimer = 0; return; }
+      const now = performance.now();
+      rows.forEach(r => {
+        const at = startedAt.get(r.dataset.live);
+        const ms = r.querySelector(".live-ms");
+        if (at !== undefined && ms) ms.textContent = fmtDur(now - at) + " …";
+      });
+    }, 200);
+  }
+
+  // addEdgeRow：边走向作为缩进小行挂在节点行下面，表明“它去了哪”。
+  function addEdgeRow(from, to) {
+    const tl = $("timeline");
+    dropPlaceholder(tl);
+    tl.appendChild(el("div", { class: "tl-item a-edge" }, [
+      el("div", { class: "t", text: "" }),
+      el("div", { class: "body" }, [
+        el("div", { class: "row1" }, [
+          el("span", { class: "nm", text: "↳ " + (to || "") }),
+          from ? el("span", { class: "ms", text: "← " + from }) : null,
+        ]),
+      ]),
+    ]));
+    tl.scrollTop = tl.scrollHeight;
+  }
+
+  // 阶段计数器（时间线里的分隔标题），resetMarks 时归零。
+  let tlPhase = 0;
+
+  function addNote(kind, text, t) {
+    const tl = $("timeline");
+    dropPlaceholder(tl);
+    const item = el("div", { class: "tl-note a-" + kind }, [
+      el("span", { class: "t", text: t }),
+      el("span", { text: text }),
+    ]);
+    tl.appendChild(item);
+    tl.scrollTop = tl.scrollHeight;
+  }
+
+  function dropPlaceholder(tl) {
+    const ph = tl.querySelector(".tl-empty");
+    if (ph) tl.removeChild(ph);
+  }
+
+  // summarizeOutput 把节点输出压成一行摘要：
+  //   {value:"train", source:"human"}  → train (human)
+  //   "ok"                             → ok
+  //   其他对象                          → 前 3 个键
+  function summarizeOutput(v) {
+    if (v == null || v === "") return "";
+    if (typeof v === "string") return v.length > 120 ? v.slice(0, 120) + "…" : v;
+    if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if (v._truncated) return "（输出 " + v._bytes + " 字节，已截断）";
+    if (Array.isArray(v)) return "[" + v.length + " 项]";
+    if (typeof v === "object") {
+      const keys = Object.keys(v);
+      if (!keys.length) return "{}";
+      // 常见形态：choose 节点的 {value, source}
+      if ("value" in v) {
+        return String(v.value) + (v.source ? " (" + v.source + ")" : "");
+      }
+      const parts = keys.slice(0, 3).map(k => {
+        let x = v[k];
+        if (typeof x === "object" && x !== null) x = Array.isArray(x) ? "[" + x.length + "]" : "{…}";
+        const s = String(x);
+        return k + "=" + (s.length > 24 ? s.slice(0, 24) + "…" : s);
+      });
+      if (keys.length > 3) parts.push("+" + (keys.length - 3));
+      return parts.join(" · ");
+    }
+    return String(v);
+  }
+
+  // ── wiring ─────────────────────────────────────────────────
+  $("runBtn").onclick = runFlow;
+  $("clearBtn").onclick = () => {
+    resetMarks(); clear($("choiceBox"));
+    $("result").style.display = "none"; clear($("statePill"));
+    $("stats").style.display = "none"; nodeRuns = 0; rounds = 0;
+    $("timeline").appendChild(el("div", { class: "tl-empty", text: "尚未运行" }));
+  };
+  $("endpoint").textContent = API || location.origin;
+  $("timeline").appendChild(el("div", { class: "tl-empty", text: "尚未运行" }));
+
+  checkHealth(); loadFlows(); setInterval(checkHealth, 15000);
+})();
+</script>
+</body>
+</html>
